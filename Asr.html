@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>کنسول اپراتور — تبدیل گفتار به متن</title>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0F1726;
+    --panel:#19243A;
+    --panel-2:#141E31;
+    --line:#27344E;
+    --text:#E9EEF8;
+    --muted:#8DA0BF;
+    --live:#F5A524;       /* amber: recording */
+    --live-soft:rgba(245,165,36,.14);
+    --accent:#4F8EF7;     /* blue: agent/system */
+    --ok:#34D399;
+    --danger:#F87171;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:'Vazirmatn',sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    min-height:100vh;
+    background-image:
+      radial-gradient(1200px 500px at 80% -10%, rgba(79,142,247,.10), transparent 60%),
+      radial-gradient(900px 400px at 10% 110%, rgba(245,165,36,.06), transparent 60%);
+  }
+  header{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:14px 22px;border-bottom:1px solid var(--line);
+    backdrop-filter:blur(4px);
+  }
+  .brand{display:flex;align-items:center;gap:12px}
+  .brand .logo{
+    width:38px;height:38px;border-radius:10px;
+    background:linear-gradient(135deg,var(--accent),#2b5cc4);
+    display:grid;place-items:center;font-weight:900;font-size:17px;
+  }
+  .brand h1{font-size:15px;font-weight:700}
+  .brand small{display:block;color:var(--muted);font-weight:400;font-size:11.5px}
+  .session{display:flex;align-items:center;gap:18px;font-size:13px;color:var(--muted)}
+  .timer{font-variant-numeric:tabular-nums;font-weight:700;font-size:18px;color:var(--text)}
+  .status-pill{
+    display:flex;align-items:center;gap:7px;
+    border:1px solid var(--line);border-radius:99px;padding:5px 13px;font-size:12.5px;
+  }
+  .status-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);transition:.3s}
+  body.recording .status-dot{background:var(--live);box-shadow:0 0 0 4px var(--live-soft);animation:pulse 1.4s infinite}
+  @keyframes pulse{50%{box-shadow:0 0 0 8px rgba(245,165,36,.05)}}
+
+  main{
+    display:grid;grid-template-columns:1fr 320px;gap:18px;
+    padding:18px 22px;max-width:1280px;margin:0 auto;
+  }
+  @media(max-width:880px){main{grid-template-columns:1fr}}
+
+  /* ---------- live transcript ---------- */
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)}
+  .transcript-wrap{display:flex;flex-direction:column;min-height:62vh}
+  .panel-head{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:13px 18px;border-bottom:1px solid var(--line);
+  }
+  .panel-head h2{font-size:13.5px;font-weight:700;color:var(--muted);letter-spacing:.2px}
+  .panel-actions{display:flex;gap:8px}
+  .btn{
+    font-family:inherit;font-size:12.5px;font-weight:500;cursor:pointer;
+    background:var(--panel-2);color:var(--text);
+    border:1px solid var(--line);border-radius:9px;padding:7px 14px;
+    transition:.15s;
+  }
+  .btn:hover{border-color:var(--accent);color:#fff}
+  .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  .transcript{
+    flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:12px;
+    scroll-behavior:smooth;
+  }
+  .empty-state{
+    margin:auto;text-align:center;color:var(--muted);font-size:14px;line-height:2.2;max-width:340px;
+  }
+  .empty-state .big{font-size:34px;display:block;margin-bottom:6px}
+  .utterance{
+    background:var(--panel-2);border:1px solid var(--line);
+    border-radius:12px;padding:11px 15px;max-width:88%;
+    animation:rise .25s ease;
+  }
+  @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+  .utterance .meta{
+    display:flex;gap:10px;font-size:11px;color:var(--muted);margin-bottom:5px;
+    font-variant-numeric:tabular-nums;
+  }
+  .utterance .meta .who{color:var(--accent);font-weight:700}
+  .utterance p{font-size:15.5px;line-height:1.95}
+  .utterance mark{
+    background:var(--live-soft);color:var(--live);
+    border-radius:5px;padding:0 5px;font-weight:700;
+  }
+  .interim{
+    border-style:dashed;border-color:rgba(245,165,36,.45);
+    color:var(--muted);font-style:normal;
+  }
+  .interim p{color:#cdb88a}
+
+  /* ---------- mic dock ---------- */
+  .dock{
+    border-top:1px solid var(--line);padding:16px 18px;
+    display:flex;align-items:center;gap:18px;
+  }
+  .mic-wrap{position:relative;width:74px;height:74px;flex-shrink:0}
+  .mic-ring{position:absolute;inset:0}
+  .mic-btn{
+    position:absolute;inset:7px;border-radius:50%;border:none;cursor:pointer;
+    background:linear-gradient(160deg,var(--accent),#2b5cc4);
+    color:#fff;display:grid;place-items:center;transition:.2s;
+  }
+  .mic-btn svg{width:26px;height:26px}
+  body.recording .mic-btn{background:linear-gradient(160deg,var(--live),#c87f12)}
+  .mic-btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+  .dock-info{flex:1}
+  .dock-info b{font-size:14.5px;display:block;margin-bottom:3px}
+  .dock-info span{font-size:12.5px;color:var(--muted)}
+  .lang-select{
+    font-family:inherit;background:var(--panel-2);color:var(--text);
+    border:1px solid var(--line);border-radius:9px;padding:8px 12px;font-size:12.5px;cursor:pointer;
+  }
+
+  /* ---------- sidebar ---------- */
+  .side{display:flex;flex-direction:column;gap:18px}
+  .side .panel{padding:16px 18px}
+  .side h3{font-size:13px;color:var(--muted);font-weight:700;margin-bottom:13px}
+  .kpi-row{display:flex;justify-content:space-between;font-size:13px;padding:7px 0;border-bottom:1px dashed var(--line)}
+  .kpi-row:last-child{border:none}
+  .kpi-row b{font-variant-numeric:tabular-nums}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;min-height:34px}
+  .chip{
+    font-size:12px;font-weight:700;border-radius:99px;padding:5px 13px;
+    background:var(--live-soft);color:var(--live);border:1px solid rgba(245,165,36,.3);
+    animation:rise .3s ease;
+  }
+  .chips .none{color:var(--muted);font-size:12.5px;font-weight:400;padding:5px 0}
+  .hint{font-size:11.5px;color:var(--muted);line-height:2;margin-top:10px}
+  .err{
+    display:none;background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.35);
+    color:#fca5a5;border-radius:10px;padding:10px 14px;font-size:12.5px;line-height:1.9;margin:0 22px;
+  }
+  body.has-err .err{display:block}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="logo">ب</div>
+    <div>
+      <h1>کنسول اپراتور مرکز تماس</h1>
+      <small>دموی تبدیل گفتار به متن — بیمه هوشمند فردا</small>
+    </div>
+  </div>
+  <div class="session">
+    <div class="status-pill"><span class="status-dot"></span><span id="statusText">آماده</span></div>
+    <div>مدت تماس <span class="timer" id="timer">۰۰:۰۰</span></div>
+  </div>
+</header>
+
+<div class="err" id="errBox"></div>
+
+<main>
+  <!-- live transcript -->
+  <section class="panel transcript-wrap">
+    <div class="panel-head">
+      <h2>متن زنده مکالمه</h2>
+      <div class="panel-actions">
+        <button class="btn" id="demoBtn">پخش مکالمه نمونه</button>
+        <button class="btn" id="copyBtn">کپی متن</button>
+        <button class="btn" id="clearBtn">پاک‌کردن</button>
+      </div>
+    </div>
+
+    <div class="transcript" id="transcript">
+      <div class="empty-state" id="emptyState">
+        <span class="big">🎧</span>
+        برای شروع، دکمه میکروفون را بزنید و صحبت کنید.<br>
+        گفتار شما به‌صورت زنده به متن فارسی تبدیل می‌شود و واژه‌های کلیدی بیمه‌ای به‌طور خودکار برجسته می‌شوند.
+      </div>
+    </div>
+
+    <div class="dock">
+      <div class="mic-wrap">
+        <canvas class="mic-ring" id="ring" width="148" height="148"></canvas>
+        <button class="mic-btn" id="micBtn" aria-label="شروع یا توقف ضبط">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <rect x="9" y="2" width="6" height="12" rx="3"/>
+            <path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M8 22h8"/>
+          </svg>
+        </button>
+      </div>
+      <div class="dock-info">
+        <b id="dockTitle">شروع گفتگو</b>
+        <span id="dockSub">میکروفون خاموش است — برای ضبط کلیک کنید</span>
+      </div>
+      <select class="lang-select" id="langSel" aria-label="زبان تشخیص">
+        <option value="fa-IR" selected>فارسی (fa-IR)</option>
+        <option value="en-US">English (en-US)</option>
+        <option value="ar-SA">العربية (ar-SA)</option>
+      </select>
+    </div>
+  </section>
+
+  <!-- sidebar -->
+  <aside class="side">
+    <div class="panel">
+      <h3>موضوعات شناسایی‌شده</h3>
+      <div class="chips" id="chips"><span class="none">هنوز موضوعی شناسایی نشده است</span></div>
+      <p class="hint">واژه‌نامه نمونه: شخص ثالث، بدنه، عمر، خسارت، تمدید، استعلام، پلاک، تخفیف، اقساط، آتش‌سوزی</p>
+    </div>
+    <div class="panel">
+      <h3>آمار تماس</h3>
+      <div class="kpi-row"><span>تعداد جملات</span><b id="kpiUtt">۰</b></div>
+      <div class="kpi-row"><span>تعداد واژه‌ها</span><b id="kpiWords">۰</b></div>
+      <div class="kpi-row"><span>موضوعات</span><b id="kpiTopics">۰</b></div>
+    </div>
+    <div class="panel">
+      <h3>راهنمای دمو</h3>
+      <p class="hint">
+        این دمو از Web Speech API مرورگر استفاده می‌کند و در <b>Chrome / Edge</b> با اتصال اینترنت کار می‌کند.
+        در نسخه عملیاتی، موتور تشخیص با <b>faster-whisper</b> روی سرور داخلی جایگزین می‌شود تا داده تماس‌ها از سازمان خارج نشود.
+      </p>
+    </div>
+  </aside>
+</main>
+
+<script>
+(() => {
+  // ---------- state ----------
+  const $ = id => document.getElementById(id);
+  const transcriptEl = $('transcript'), emptyState = $('emptyState');
+  const chipsEl = $('chips'), errBox = $('errBox');
+  let recognizing = false, recognition = null, wantStop = false;
+  let utterances = 0, words = 0;
+  let callStart = null, timerInt = null;
+  const topics = new Set();
+
+  const KEYWORDS = {
+    'شخص ثالث':'بیمه شخص ثالث','ثالث':'بیمه شخص ثالث',
+    'بدنه':'بیمه بدنه','عمر':'بیمه عمر','آتش‌سوزی':'آتش‌سوزی','آتش سوزی':'آتش‌سوزی',
+    'خسارت':'اعلام خسارت','تمدید':'تمدید بیمه‌نامه','استعلام':'استعلام قیمت',
+    'پلاک':'شماره پلاک','تخفیف':'تخفیف عدم خسارت','اقساط':'پرداخت اقساطی','قسط':'پرداخت اقساطی'
+  };
+
+  const faDigits = n => String(n).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
+  const pad = n => String(n).padStart(2,'0');
+
+  // ---------- timer ----------
+  function startTimer(){
+    if (timerInt) return;
+    callStart = callStart || Date.now();
+    timerInt = setInterval(() => {
+      const s = Math.floor((Date.now()-callStart)/1000);
+      $('timer').textContent = faDigits(pad(Math.floor(s/60))+':'+pad(s%60));
+    }, 500);
+  }
+
+  // ---------- transcript ----------
+  function highlight(text){
+    let html = text.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+    const found = [];
+    for (const [kw, topic] of Object.entries(KEYWORDS)){
+      if (text.includes(kw)){
+        found.push(topic);
+        html = html.split(kw).join('<mark>'+kw+'</mark>');
+      }
+    }
+    return {html, found};
+  }
+
+  function addUtterance(text, who='تماس‌گیرنده'){
+    if (!text.trim()) return;
+    emptyState.style.display = 'none';
+    const {html, found} = highlight(text.trim());
+    found.forEach(t => topics.add(t));
+    renderChips();
+
+    const d = new Date();
+    const el = document.createElement('div');
+    el.className = 'utterance';
+    el.innerHTML = `<div class="meta"><span class="who">${who}</span><span>${faDigits(pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()))}</span></div><p>${html}</p>`;
+    transcriptEl.appendChild(el);
+    transcriptEl.scrollTop = transcriptEl.scrollHeight;
+
+    utterances++; words += text.trim().split(/\s+/).length;
+    $('kpiUtt').textContent = faDigits(utterances);
+    $('kpiWords').textContent = faDigits(words);
+    $('kpiTopics').textContent = faDigits(topics.size);
+  }
+
+  let interimEl = null;
+  function showInterim(text){
+    if (!text){ interimEl?.remove(); interimEl = null; return; }
+    emptyState.style.display = 'none';
+    if (!interimEl){
+      interimEl = document.createElement('div');
+      interimEl.className = 'utterance interim';
+      interimEl.innerHTML = '<div class="meta"><span class="who">در حال شنیدن…</span></div><p></p>';
+      transcriptEl.appendChild(interimEl);
+    }
+    interimEl.querySelector('p').textContent = text;
+    transcriptEl.scrollTop = transcriptEl.scrollHeight;
+  }
+
+  function renderChips(){
+    chipsEl.innerHTML = topics.size
+      ? [...topics].map(t => `<span class="chip">${t}</span>`).join('')
+      : '<span class="none">هنوز موضوعی شناسایی نشده است</span>';
+  }
+
+  // ---------- mic level ring ----------
+  const ring = $('ring'), rctx = ring.getContext('2d');
+  let audioCtx = null, analyser = null, levelRAF = null, micStream = null;
+  function drawRing(level){
+    rctx.clearRect(0,0,148,148);
+    rctx.beginPath();
+    rctx.arc(74,74,66,0,Math.PI*2);
+    rctx.strokeStyle = 'rgba(255,255,255,.08)';
+    rctx.lineWidth = 4; rctx.stroke();
+    if (level > 0){
+      rctx.beginPath();
+      rctx.arc(74,74,66,-Math.PI/2,-Math.PI/2 + Math.PI*2*Math.min(level*2.2,1));
+      rctx.strokeStyle = '#F5A524'; rctx.lineWidth = 4; rctx.lineCap='round'; rctx.stroke();
+    }
+  }
+  drawRing(0);
+  async function startLevel(){
+    try{
+      micStream = await navigator.mediaDevices.getUserMedia({audio:true});
+      audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+      analyser = audioCtx.createAnalyser(); analyser.fftSize = 256;
+      audioCtx.createMediaStreamSource(micStream).connect(analyser);
+      const buf = new Uint8Array(analyser.frequencyBinCount);
+      (function loop(){
+        analyser.getByteFrequencyData(buf);
+        drawRing(buf.reduce((a,b)=>a+b,0)/buf.length/255);
+        levelRAF = requestAnimationFrame(loop);
+      })();
+    }catch(e){/* level meter is optional */}
+  }
+  function stopLevel(){
+    cancelAnimationFrame(levelRAF);
+    micStream?.getTracks().forEach(t=>t.stop());
+    audioCtx?.close(); audioCtx = null; drawRing(0);
+  }
+
+  // ---------- speech recognition ----------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function setStatus(rec){
+    recognizing = rec;
+    document.body.classList.toggle('recording', rec);
+    $('statusText').textContent = rec ? 'در حال ضبط' : 'آماده';
+    $('dockTitle').textContent = rec ? 'در حال گوش‌دادن…' : 'شروع گفتگو';
+    $('dockSub').textContent = rec ? 'صحبت کنید؛ برای توقف دوباره کلیک کنید' : 'میکروفون خاموش است — برای ضبط کلیک کنید';
+  }
+  function showErr(msg){
+    errBox.textContent = msg;
+    document.body.classList.add('has-err');
+    setTimeout(()=>document.body.classList.remove('has-err'), 9000);
+  }
+
+  function start(){
+    if (!SR){
+      showErr('این مرورگر از Web Speech API پشتیبانی نمی‌کند. لطفاً از Chrome یا Edge دسکتاپ استفاده کنید، یا دکمه «پخش مکالمه نمونه» را بزنید.');
+      return;
+    }
+    wantStop = false;
+    recognition = new SR();
+    recognition.lang = $('langSel').value;
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.onresult = e => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++){
+        const r = e.results[i];
+        if (r.isFinal){ showInterim(''); addUtterance(r[0].transcript); }
+        else interim += r[0].transcript;
+      }
+      if (interim) showInterim(interim);
+    };
+    recognition.onerror = e => {
+      if (e.error === 'not-allowed') showErr('دسترسی به میکروفون رد شد. لطفاً از تنظیمات مرورگر، اجازه میکروفون را فعال کنید.');
+      else if (e.error === 'no-speech') {/* ignore */}
+      else if (e.error === 'network') showErr('خطای شبکه در سرویس تشخیص گفتار. اتصال اینترنت را بررسی کنید.');
+    };
+    recognition.onend = () => {
+      if (!wantStop && recognizing){ try{recognition.start()}catch(e){} } // auto-restart
+      else { setStatus(false); stopLevel(); showInterim(''); }
+    };
+    try{ recognition.start(); }catch(e){ return; }
+    setStatus(true); startTimer(); startLevel();
+  }
+  function stop(){
+    wantStop = true; recognizing = false;
+    recognition?.stop();
+    setStatus(false); stopLevel(); showInterim('');
+  }
+  $('micBtn').onclick = () => recognizing ? stop() : start();
+
+  // ---------- demo playback (for browsers without mic / quick demos) ----------
+  const DEMO = [
+    ['تماس‌گیرنده','سلام، وقت بخیر. می‌خواستم برای ماشینم استعلام قیمت بیمه شخص ثالث بگیرم.'],
+    ['اپراتور','سلام، خوش آمدید. حتماً، لطفاً شماره پلاک خودرو را بفرمایید.'],
+    ['تماس‌گیرنده','پلاک سی و پنج ایران شصت و شش، هفتصد و چهل و دو ب دوازده.'],
+    ['اپراتور','ممنون. بیمه‌نامه قبلی شما تخفیف عدم خسارت هشت سال دارد. مایلید تمدید با پرداخت اقساط انجام شود؟'],
+    ['تماس‌گیرنده','بله، اگر اقساط سه‌ماهه باشد عالی است. برای بیمه بدنه هم قیمت می‌خواهم.']
+  ];
+  let demoRunning = false;
+  $('demoBtn').onclick = async () => {
+    if (demoRunning) return;
+    demoRunning = true; startTimer();
+    for (const [who, text] of DEMO){
+      // simulate live typing as interim
+      for (let i = 8; i < text.length; i += 7){
+        showInterim(text.slice(0, i)); await new Promise(r=>setTimeout(r, 120));
+      }
+      showInterim(''); addUtterance(text, who);
+      await new Promise(r=>setTimeout(r, 500));
+    }
+    demoRunning = false;
+  };
+
+  // ---------- copy / clear ----------
+  $('copyBtn').onclick = () => {
+    const text = [...transcriptEl.querySelectorAll('.utterance:not(.interim)')]
+      .map(u => u.querySelector('.who').textContent + ': ' + u.querySelector('p').textContent).join('\n');
+    if (!text) return;
+    navigator.clipboard?.writeText(text);
+    $('copyBtn').textContent = 'کپی شد ✓';
+    setTimeout(()=> $('copyBtn').textContent = 'کپی متن', 1500);
+  };
+  $('clearBtn').onclick = () => {
+    transcriptEl.querySelectorAll('.utterance').forEach(u=>u.remove());
+    emptyState.style.display = '';
+    utterances = 0; words = 0; topics.clear(); renderChips();
+    $('kpiUtt').textContent = $('kpiWords').textContent = $('kpiTopics').textContent = '۰';
+  };
+})();
+</script>
+</body>
+</html>
